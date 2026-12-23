@@ -46,6 +46,13 @@ jobs:
           a, b = cut(s, '        for (otherModel in listOf(', 'targets("samsung", otherModel))\n        }\n')
           s = s[:a] + s[b:]
           open(p, 'w').write(s)
+
+          # The pull request calls saveLegacy the old way; newer code needs one more argument.
+          p = 'app/src/main/java/dev/dunno/emula/PhoneNfcBackend.java'
+          s = open(p).read()
+          old = 'saveLegacy(false, false, null, false);'
+          assert s.count(old) == 1
+          open(p, 'w').write(s.replace(old, 'saveLegacy(false, false, null, false, false);'))
           PY
           python3 ../resolve.py
           ! grep -rnE '^(<<<<<<<|>>>>>>>) ' app/src
