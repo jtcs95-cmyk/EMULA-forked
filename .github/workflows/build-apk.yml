@@ -64,6 +64,14 @@ jobs:
           name: emula-apk
           path: src/app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Build watch APK
+        working-directory: src
+        run: ./gradlew :wear:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v6
+        with:
+          name: emula-watch-apk
+          path: src/wear/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
       - name: Run tests
         working-directory: src
         run: ./gradlew :app:testDebugUnitTest --no-daemon
