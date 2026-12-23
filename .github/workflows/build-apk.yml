@@ -1,0 +1,62 @@
+name: Build Emula APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/build-apk.yml']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Get Emula and merge pull request 28
+        run: |
+          git clone https://github.com/ch3sh1re/Emula.git src
+          cd src
+          git config user.name build
+          git config user.email build@localhost
+          git fetch origin pull/28/head
+          git checkout -q 3de1886
+          git merge --no-commit 32ed672 || true
+          cat > ../resolve.py <<'PY'
+          def cut(s, start, end):
+              a = s.index(start)
+              return a, s.index(end, a) + len(end)
+
+          p = 'app/src/main/java/dev/dunno/emula/MainActivity.java'
+          s = open(p).read()
+          a, b = cut(s, '<<<<<<< HEAD\n', '>>>>>>> 32ed672\n')
+          keep = [
+              'if ((NfcStackDiagnostics.xiaomiRawCandidate() && nfc.activeOrRecovery())',
+              '        || (nfc.pocoTms != null && (nfc.pocoTms.hasOriginal() || nfc.activeOrRecovery()))',
+              '        || SamsungHostRouting.hasPendingRestore(this)',
+          ]
+          s = s[:a] + ''.join(' ' * 12 + l + '\n' for l in keep) + s[b:]
+          open(p, 'w').write(s)
+
+          p = 'app/src/test/java/dev/dunno/emula/SamsungHostRoutingTest.kt'
+          s = open(p).read()
+          a, b = cut(s, '<<<<<<< HEAD\n', '>>>>>>> 32ed672\n')
+          theirs = s[a:b].split('=======\n')[1].split('>>>>>>> ')[0]
+          s = s[:a] + theirs + s[b:]
+          a, b = cut(s, '        for (otherModel in listOf(', 'targets("samsung", otherModel))\n        }\n')
+          s = s[:a] + s[b:]
+          open(p, 'w').write(s)
+          PY
+          python3 ../resolve.py
+          ! grep -rnE '^(<<<<<<<|>>>>>>>) ' app/src
+      - name: Build APK
+        working-directory: src
+        run: ./gradlew :app:assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: emula-apk
+          path: src/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - name: Run tests
+        working-directory: src
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
